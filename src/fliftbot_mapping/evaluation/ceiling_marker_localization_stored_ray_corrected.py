@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Frozen corrected localization using observations item['ray'] directly."""
 from __future__ import annotations
-import argparse, json, math
+import argparse, heapq, json, math
 from collections import Counter
 from pathlib import Path
 import numpy as np
@@ -11,7 +11,7 @@ import _ceiling_marker_geometry as geometry
 
 WEAK_ASSOCIATION_DISTANCE_M=.35
 WEAK_PROJECTION_RESIDUAL_M=.10
-WEAK_PROJECTION_RESIDUAL_RATIO=1.5
+WEAK_PROJECTION_RESIDUAL_RATIO=2.0
 WEAK_ASSOCIATION_MARGIN_M=.15
 
 def sidecar(path):
@@ -76,6 +76,10 @@ def merge_markers_with_segment_gate(tracks, radius_m, max_deviation_m):
             })
     return accepted, rejected
 
+def simultaneously_visible(left, right):
+    """Distinct detections in the same frame cannot be repeat observations."""
+    return not set(left.get("frame_indices", ())).isdisjoint(right.get("frame_indices", ()))
+
 def merge_variable_height_markers(tracks, radius_m, linkage="complete", height_consensus_m=None):
     """Merge repeated track fragments by map XY, then average their XYZ.
 
@@ -96,22 +100,37 @@ def merge_variable_height_markers(tracks, radius_m, linkage="complete", height_c
             while stack:
                 i=stack.pop(); pi=np.asarray(tracks[i]["point_xy_m"])
                 for j in sorted(pending):
-                    if np.linalg.norm(pi-np.asarray(tracks[j]["point_xy_m"]))<=radius_m:
+                    if (np.linalg.norm(pi-np.asarray(tracks[j]["point_xy_m"]))<=radius_m
+                            and all(not simultaneously_visible(tracks[j], tracks[k]) for k in group)):
                         pending.remove(j); stack.append(j); group.append(j)
             groups.append(group)
     else:
-        pending=set(range(len(tracks))); groups=[]
-        while pending:
-            seed=min(pending); pending.remove(seed); group=[seed]
-            changed=True
-            while changed:
-                changed=False
-                for j in sorted(pending):
-                    pj=np.asarray(tracks[j]["point_xy_m"])
-                    if all(np.linalg.norm(pj-np.asarray(tracks[i]["point_xy_m"]))<=radius_m
-                           for i in group):
-                        pending.remove(j); group.append(j); changed=True
-            groups.append(group)
+        # Merge the closest compatible groups first. A seed-order greedy
+        # scan can steal a later pass from a much closer physical neighbor,
+        # after which co-visibility correctly blocks repairing the mistake.
+        points=np.asarray([t["point_xy_m"] for t in tracks],dtype=float).reshape(-1,2)
+        distances=np.linalg.norm(points[:,None,:]-points[None,:,:],axis=2)
+        frames={i:set(t.get("frame_indices", ())) for i,t in enumerate(tracks)}
+        active={i:[i] for i in range(len(tracks))}
+        queue=[]
+        for i in active:
+            for j in range(i+1,len(tracks)):
+                if distances[i,j]<=radius_m and frames[i].isdisjoint(frames[j]):
+                    queue.append((float(distances[i,j]),i,j))
+        heapq.heapify(queue)
+        next_id=len(tracks)
+        while queue:
+            _,left,right=heapq.heappop(queue)
+            if left not in active or right not in active:continue
+            members=sorted(active.pop(left)+active.pop(right))
+            combined_frames=frames[left]|frames[right]
+            for other,indices in active.items():
+                if not combined_frames.isdisjoint(frames[other]):continue
+                distance=float(np.max(distances[np.ix_(members,indices)]))
+                if distance<=radius_m:
+                    heapq.heappush(queue,(distance,other,next_id))
+            active[next_id]=members;frames[next_id]=combined_frames;next_id+=1
+        groups=sorted(active.values(),key=lambda group:min(group))
     result=[]
     for group in groups:
         weights=np.asarray([tracks[i]["observations"]/max(tracks[i]["spread_m"],.01) for i in group])
@@ -134,6 +153,7 @@ def merge_variable_height_markers(tracks, radius_m, linkage="complete", height_c
           "height_status":"estimated" if height is not None else ("conflicting_pass_heights" if conflict else "unobservable_stationary_tracks"),
           "height_segments":[tracks[group[j]]["segment_id"] for j in keep] if gated else [tracks[i]["segment_id"] for i in group],
           "height_excluded_segments":[tracks[i]["segment_id"] for i in group if (gated and not tracks[i].get("height_eligible",True)) or i in conflict],
+          "frame_indices":sorted({f for i in group for f in tracks[i].get("frame_indices", ())}),
           "track_segments":[tracks[i]["segment_id"] for i in group],
           "candidate_codes":sorted({code for i in group for code in tracks[i]["candidate_codes"] if code>=0}),
           "observations":int(sum(tracks[i]["observations"] for i in group)),
@@ -236,6 +256,8 @@ def merge_with_weak_height_association(tracks, origins, directions, camera_z,
         slopes=directions[idx,:2]/directions[idx,2,None]
         candidates=[]
         for mi,marker in enumerate(markers):
+            if simultaneously_visible(track, marker):
+                continue
             height=marker["ceiling_z_m"]
             if height is None:continue
             points=origins[idx,:2]+(height-camera_z)*slopes
@@ -261,6 +283,7 @@ def merge_with_weak_height_association(tracks, origins, directions, camera_z,
         marker["point_xyz_m"][:2]=new_xy.tolist()
         weights[mi]+=weight
         marker["track_segments"].append(track["segment_id"])
+        marker["frame_indices"]=sorted(set(marker.get("frame_indices", ())) | set(track.get("frame_indices", ())))
         marker["height_excluded_segments"].append(track["segment_id"])
         marker["candidate_codes"]=sorted(set(marker["candidate_codes"])|set(track["candidate_codes"]))
         marker["observations"]+=track["observations"]
@@ -430,6 +453,7 @@ def main():
                   "ceiling_z_m":r["height_m"],"observations":r["observations"],
                   "spread_m":r["median_residual_m"],"candidate_codes":r["codes"],
                   "indices":r["indices"],"height_uncertainty_m":height_uncertainty,
+                  "frame_indices":[rows[i]["frame_index"] for i in r["indices"]],
                   "height_reliable":height_reliable,
                   "block_height_instability_m":block_instability if block_instability is not None and np.isfinite(block_instability) else None,
                   "independent_spatial_blocks":block_count,"block_height_estimates_m":block_estimates,
@@ -475,6 +499,7 @@ def main():
     tracks_by_segment={int(track["segment_id"]):track for track in tracks}
     markers.sort(key=lambda marker:(marker["point_xyz_m"][0],marker["point_xyz_m"][1]))
     for index,marker in enumerate(markers,1):
+        marker.pop("frame_indices", None)
         votes=Counter()
         for segment_id in marker["track_segments"]:
             votes.update({int(code):int(count) for code,count in tracks_by_segment[int(segment_id)].get("code_votes",{}).items()})
@@ -494,7 +519,7 @@ def main():
       "inputs":{"observations":str(a.observations.resolve()),"trajectory":str(a.trajectory.resolve()),"camera_position":str(a.camera_position.resolve()),"lidar_config":str(a.lidar_config.resolve()),"frame_timestamps":frame_source},
       "frame_contract":{"camera_axis_m":CAMERA.tolist(),"lidar_axis_m":lidar.tolist(),"camera_from_lidar_xy_m":LEVER.tolist(),"origin_z_m":CAMERA[2],"origin_heading":"quaternion_yaw - lidar mounting yaw","ray_heading":"body yaw + independent ray yaw correction; stored CameraModel ray used directly","time":f"direct Unix timestamps; dt={a.time_offset_s:+.6f}s","time_offset_s":a.time_offset_s,"lidar_mount_yaw_deg":mount_yaw_deg,"lidar_mount_yaw_rad":MOUNT_YAW_RAD,"ray_yaw_correction_rad":RAY_YAW_CORRECTION_RAD,"trajectory_tracking_frame":"lidar","camera_sidecar":camera_meta,"trajectory_metadata":traj_meta},
       "geometry":{"ray_source":"observations.json item['ray'] direct","bbox_used":False,"center_used":False,"camera_model_rebuild_used":False,"primitive":"continuous track_id segments","decoder_code_role":"metadata only"},
-      "height":{"track_fit_method":a.track_height_fit_method,**hrep},"quality_thresholds":{"min_camera_baseline_m":a.min_camera_baseline_m,"track_height_fit_method":a.track_height_fit_method,"max_track_height_uncertainty_m":a.max_track_height_uncertainty_m,"height_quality_method":a.height_quality_method,"block_distance_m":a.block_distance_m,"max_block_height_instability_m":a.max_block_height_instability_m,"cross_pass_height_consensus_m":a.cross_pass_height_consensus_m,"weak_association_distance_m":WEAK_ASSOCIATION_DISTANCE_M,"weak_projection_residual_m":WEAK_PROJECTION_RESIDUAL_M,"weak_projection_residual_ratio":WEAK_PROJECTION_RESIDUAL_RATIO,"weak_association_margin_m":WEAK_ASSOCIATION_MARGIN_M,"max_height_sigma_m":a.max_height_sigma_m,"min_height_confidence":a.min_height_confidence,"max_marker_height_m":a.max_marker_height_m,"max_segment_center_deviation_m":a.max_segment_center_deviation_m,"merge_radius_m":a.merge_radius_m,"stationary_height_filter":a.stationary_height_filter,"stationary_group_radius_m":a.stationary_group_radius_m,"stationary_max_group_fraction":a.stationary_max_group_fraction,"stationary_min_groups":a.stationary_min_groups},"counts":{"stored_ray_rows":len(rows),"projected_rows":int(valid.sum()),"track_segments_available":len(segments),"track_segments_fitted":len(recs),"plausible_height_segments":len(plausible),"segments_rejected_above_max_height":above_max_height,"track_markers_before_merge":len(tracks),"weak_height_tracks":sum(not t["height_reliable"] for t in tracks) if a.per_track_height else 0,"weak_height_tracks_associated":len(weak_height_associations),"weak_height_tracks_unresolved":unresolved_weak_tracks,"markers_rejected_segment_disagreement":len(rejected_segment_disagreement),"physical_markers":len(markers),"stationary_height_segments_excluded":sum(1 for t in tracks if a.stationary_height_filter and not t["height_eligible"]),"markers_without_observable_height":sum(m.get("ceiling_z_m") is None for m in markers)},"markers":markers,"weak_height_associations":weak_height_associations,"segment_disagreement_rejections":rejected_segment_disagreement,"outputs":{"map_png":str(png.resolve())},
+      "height":{"track_fit_method":a.track_height_fit_method,**hrep},"quality_thresholds":{"min_camera_baseline_m":a.min_camera_baseline_m,"track_height_fit_method":a.track_height_fit_method,"max_track_height_uncertainty_m":a.max_track_height_uncertainty_m,"height_quality_method":a.height_quality_method,"block_distance_m":a.block_distance_m,"max_block_height_instability_m":a.max_block_height_instability_m,"cross_pass_height_consensus_m":a.cross_pass_height_consensus_m,"weak_association_distance_m":WEAK_ASSOCIATION_DISTANCE_M,"weak_projection_residual_m":WEAK_PROJECTION_RESIDUAL_M,"weak_projection_residual_ratio":WEAK_PROJECTION_RESIDUAL_RATIO,"weak_association_margin_m":WEAK_ASSOCIATION_MARGIN_M,"max_height_sigma_m":a.max_height_sigma_m,"min_height_confidence":a.min_height_confidence,"max_marker_height_m":a.max_marker_height_m,"max_segment_center_deviation_m":a.max_segment_center_deviation_m,"merge_radius_m":a.merge_radius_m,"stationary_height_filter":a.stationary_height_filter,"stationary_group_radius_m":a.stationary_group_radius_m,"stationary_max_group_fraction":a.stationary_max_group_fraction,"stationary_min_groups":a.stationary_min_groups},"counts":{"stored_ray_rows":len(rows),"projected_rows":int(valid.sum()),"track_segments_available":len(segments),"track_segments_fitted":len(recs),"plausible_height_segments":len(plausible),"segments_rejected_above_max_height":above_max_height,"track_markers_before_merge":len(tracks),"weak_height_tracks":sum(not t["height_reliable"] for t in tracks) if a.per_track_height else 0,"weak_height_tracks_associated":len(weak_height_associations),"weak_height_tracks_unresolved":unresolved_weak_tracks,"markers_rejected_segment_disagreement":len(rejected_segment_disagreement),"physical_markers":len(markers),"stationary_height_segments_excluded":sum(1 for t in tracks if a.per_track_height and a.stationary_height_filter and not t["height_eligible"]),"markers_without_observable_height":sum(m.get("ceiling_z_m") is None for m in markers)},"markers":markers,"weak_height_associations":weak_height_associations,"segment_disagreement_rejections":rejected_segment_disagreement,"outputs":{"map_png":str(png.resolve())},
       "forbidden_inputs":["bbox","center","CameraModel ray rebuild","GT","marker 98","floorplan","time fit","parameter sweep","SE2 fit","scale fit"]}
     report["outputs"]["map_closeup_png"] = str(png.with_name(png.stem + "_closeup" + png.suffix).resolve())
     if a.per_track_height:
