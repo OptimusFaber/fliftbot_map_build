@@ -294,8 +294,6 @@ PBStream обязателен для continuous Cartographer localization; JPEG/
 ## Проверка и структура
 
 ```bash
-python -m unittest discover -s tests -p 'test_*.py'
-ctest --test-dir src/standalone_cartographer/build --output-on-failure
 python src/map_build/validate_recording.py /data/recordings/run01/canonical
 python src/map_build/validate_bundle.py /data/results/RUN
 ```
@@ -312,15 +310,11 @@ src/standalone_cartographer/    C++ runner, использующий систе�
 src/auto_map/                   YOLO, BoT-SORT, decoder и модель ONNX
 src/fliftbot_navigation/        CameraModel
 src/realtime_mapping_scripts/   конвертеры raw LiDAR
-src/fliftbot_mapping/evaluation/ геометрия меток и отдельная оценка по GT
+src/fliftbot_mapping/evaluation/ рабочая геометрия меток
 configs/                       оборудование и два профиля меток
 scripts/                       вспомогательные инструменты
-tests/                         регрессионные тесты
-docs/                          контракты, метод высоты, результаты проверки
+docs/                          контракты и метод определения высоты
 ```
 
-Старые датированные эксперименты, sweep-конфиги и временные диагностические
-скрипты убраны из текущей версии; отслеживаемая история доступна через Git.
 Видео, raw/canonical-записи, GT и результаты не включаются в исходники.
 Сборка, `.venv`, cache и `results/` исключены через `.gitignore`.
-Результаты проверки этой фиксации: [verification](docs/verification.md).

@@ -8,3 +8,17 @@ results/
 
 # Local one-off experiments
 /src/fliftbot_mapping/evaluation/associate_observations_to_map.py
+
+# Local development and experiments (kept outside published sources)
+/local_experiments/
+/tests/
+/docs/verification.md
+/src/fliftbot_mapping/evaluation/evaluate_transferred_markers.py
+/scripts/build_bs_20261013_last16m.sh
+/scripts/inspect_raw_scans.py
+/scripts/render_encoder_accumulation.py
+/scripts/render_depth_edge_endpoints.py
+/scripts/render_time_colored_endpoints.py
+/scripts/render_raw_scan_xy.py
+/scripts/render_accumulation_windows.py
+/scripts/render_endpoint_range_classes.py
