@@ -41,9 +41,9 @@ class RplidarTimingTest(unittest.TestCase):
                                ''.join(f'{t},0.2,0\n' for t in np.arange(1009.8, 1010.6, .02)))
             command = [sys.executable, 'src/map_build/build_from_raw.py', '--scan', str(source),
                        '--odometry', str(encoder), '--canonical-output', str(root / 'canonical'),
-                       '--lidar-config', 'configs/bs_rplidar/lidar.config',
-                       '--camera-config', 'configs/bs_rplidar/camera.config',
-                       '--robot-config', 'configs/bs_rplidar/liftbot.config',
+                       '--lidar-config', 'configs/rplidar/reference_20261023_geometry/lidar.config',
+                       '--camera-config', 'configs/rplidar/reference_20261023_geometry/camera.config',
+                       '--robot-config', 'configs/rplidar/reference_20261023_geometry/liftbot.config',
                        '--output', str(root / 'results'), '--name', 'profile_forwarding',
                        '--marker-profile', 'test_site', '--marker-time-offset', '.25',
                        '--fork-position', 'lowered', '--dry-run']

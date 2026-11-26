@@ -5,3 +5,6 @@ src/standalone_cartographer/build/
 src/auto_map/utils/tmp/
 results/
 *.egg-info/
+
+# Local one-off experiments
+/src/fliftbot_mapping/evaluation/associate_observations_to_map.py

@@ -93,13 +93,13 @@ python -m pip install -r requirements-video.txt
 
 Профиль меток выбирается независимо от калибровки датчиков:
 
-- `configs/bs_dephan/` — камера, DePHAN M360, погрузчик;
-- `configs/bs_rplidar/` — камера, RPLIDAR, погрузчик;
+- `configs/dephan/` — камера, профили DePHAN M360 и погрузчик;
+- `configs/rplidar/` — камера, профили RPLIDAR и погрузчик;
 - `configs/camera_intrinsics.json` — intrinsics, путь к ним указан в camera.config;
 - `configs/cartographer/fliftbot_2d_offline.lua` — основной офлайн Cartographer;
   `fliftbot_2d.lua` — его базовые настройки.
 
-Каждый комплект содержит `camera.config`, `lidar.config`, `liftbot.config`
+Каждый комплект содержит `camera.config`, профиль LiDAR и `liftbot_up.config`
 с JSON-схемой `fliftbot.component_config.v1`. Координаты заданы относительно
 оси вращения робота в метрах, ориентации — в градусах. Физическая ориентация
 LiDAR и `mapping_orientation_deg` разделены. Проверьте mount и intrinsics
@@ -126,9 +126,9 @@ sidecar; затем применяются отдельные `--camera-*`.
 ```bash
 python src/map_build/build_from_raw.py \
   --scan /data/scan.m360 --odometry /data/move_logger.log \
-  --camera-config configs/bs_dephan/camera.config \
-  --lidar-config configs/bs_dephan/lidar.config \
-  --robot-config configs/bs_dephan/liftbot.config \
+  --camera-config configs/dephan/camera.config \
+  --lidar-config configs/dephan/lidar_platform_up.config \
+  --robot-config configs/dephan/liftbot_up.config \
   --canonical-output /data/recordings/run01/canonical \
   --output /data/results --name run01 \
   --video /data/camera.mp4 --frame-timestamps /data/frame_timestamps.csv \
@@ -136,7 +136,7 @@ python src/map_build/build_from_raw.py \
 ```
 
 Для RPLIDAR замените scan на `/data/scan.rplidar`, одометрию на
-`/data/wheel_encoder_data.csv`, комплект на `configs/bs_rplidar/`.
+`/data/wheel_encoder_data.csv`, комплект на `configs/rplidar/`.
 Формат LiDAR определяется по заголовку файла, не по расширению.
 Без `--video/--frame-timestamps` или `--observations` этап меток пропускается.
 `--lidar-only` отключает одометрию в Cartographer; файл encoder всё равно
