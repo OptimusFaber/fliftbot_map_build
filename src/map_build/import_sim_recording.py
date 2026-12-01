@@ -7,7 +7,7 @@ from pathlib import Path
 from run_pipeline import hardlink_or_copy
 
 
-def import_recording(recording: Path, output: Path, wheelbase: float = 1.410) -> dict:
+def import_recording(recording: Path, output: Path, wheelbase: float = 1.34) -> dict:
     source = recording.resolve()
     if (source / "lidar/horizon").is_dir():
         source = source / "lidar"
@@ -57,7 +57,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recording", type=Path, required=True, help="sim RUN or RUN/lidar")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--wheelbase", type=float, default=1.410, help="legacy records without liftbot.config")
+    parser.add_argument("--wheelbase", type=float, default=1.34, help="legacy records without liftbot.config")
     args = parser.parse_args()
     print(json.dumps(import_recording(args.recording, args.output.resolve(), args.wheelbase), indent=2))
     return 0

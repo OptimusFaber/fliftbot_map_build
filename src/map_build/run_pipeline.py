@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = HERE.parents[1]
 DEFAULT_CAMERA_POSITION_M = {"x": 1.077, "y": -0.274, "z": 1.248}
 DEFAULT_CAMERA_ORIENTATION_DEG = {"roll": 0.0, "pitch": 0.0, "yaw": -90.0}
-DEFAULT_WHEELBASE_M = 1.39
+DEFAULT_WHEELBASE_M = 1.34
 
 
 def read_json(path: Path) -> dict[str, Any]:
