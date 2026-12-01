@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+<title id="title">Fliftbot map building pipeline</title><desc id="desc">Raw lidar, wheel odometry and camera data are converted to a canonical recording, processed into a map and trajectory, then packaged as a deploy bundle.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#526579"/></marker></defs>
+<rect width="1200" height="300" rx="24" fill="#f5f8fc"/>
+<g font-family="Inter,Arial,sans-serif" text-anchor="middle">
+<g><rect x="28" y="72" width="225" height="150" rx="18" fill="#e5f1ff" stroke="#5d8fc7" stroke-width="2"/><text x="140" y="116" font-size="23" font-weight="700" fill="#193b5c">Raw data</text><text x="140" y="153" font-size="16" fill="#29485f">LiDAR · wheel odometry</text><text x="140" y="181" font-size="16" fill="#29485f">camera · timestamps</text></g>
+<g><rect x="333" y="72" width="225" height="150" rx="18" fill="#e8f7ef" stroke="#65a77e" stroke-width="2"/><text x="445" y="116" font-size="23" font-weight="700" fill="#214b34">Canonical</text><text x="445" y="153" font-size="16" fill="#315743">time-aligned scans</text><text x="445" y="181" font-size="16" fill="#315743">normalized configs</text></g>
+<g><rect x="638" y="72" width="225" height="150" rx="18" fill="#fff2dc" stroke="#c99a4e" stroke-width="2"/><text x="750" y="116" font-size="23" font-weight="700" fill="#684514">Mapping</text><text x="750" y="153" font-size="16" fill="#705528">Cartographer · trajectory</text><text x="750" y="181" font-size="16" fill="#705528">markers · occupancy map</text></g>
+<g><rect x="943" y="72" width="225" height="150" rx="18" fill="#f0eaff" stroke="#8f75ba" stroke-width="2"/><text x="1055" y="116" font-size="23" font-weight="700" fill="#433267">Deploy bundle</text><text x="1055" y="153" font-size="16" fill="#534476">PBStream · map image</text><text x="1055" y="181" font-size="16" fill="#534476">calibration · manifest</text></g>
+<path d="M263 147 H320" stroke="#526579" stroke-width="4" marker-end="url(#arrow)"/><path d="M568 147 H625" stroke="#526579" stroke-width="4" marker-end="url(#arrow)"/><path d="M873 147 H930" stroke="#526579" stroke-width="4" marker-end="url(#arrow)"/>
+</g></svg>
